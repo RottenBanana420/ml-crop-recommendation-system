@@ -422,7 +422,6 @@ A personal project that runs locally; there is no hosted instance. Checked on 20
 
 - Training, the web pages `/`, `/predict/` and `/performance/`, the health check and both prediction endpoints work.
 - The test suite gave 286 passed, 35 failed and 8 errors, with 36% coverage of `src/`.
-- `/about` returns an error because its template is missing.
 - There is no CSV upload, Docker setup or CI workflow.
 - Dependency versions are not pinned.
 
