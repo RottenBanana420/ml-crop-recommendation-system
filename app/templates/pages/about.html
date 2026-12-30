@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}About - Crop Recommendation System{% endblock %}
+
+{% block content %}
+<section style="padding: var(--space-12) 0;">
+    <div class="container">
+        <h1 class="text-center text-gradient mb-8">About</h1>
+        <div class="card-glass">
+            <p style="font-size: var(--text-lg); margin-bottom: var(--space-4);">
+                This app recommends a crop from {{ features_count }} soil and weather inputs, using a
+                {{ model_type }} model with {{ "%.2f"|format(accuracy) }}% test accuracy.
+            </p>
+            <h2 class="mb-6">Supported crops</h2>
+            <p style="font-size: var(--text-lg);">{{ crops | join(", ") }}</p>
+        </div>
+    </div>
+</section>
+{% endblock %}
