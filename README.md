@@ -66,141 +66,110 @@ Agriculture is heavily dependent on selecting the right crop for specific soil a
 ## 📦 Installation
 
 ### Prerequisites
-- Python 3.12 or higher
-- pyenv and pyenv-virtualenv (recommended)
+- Python 3.12 or higher (checked on 3.13)
 - Git
 
 ### Quick Start
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/yourusername/ML-Crop-Recommendation-System.git
-   cd ML-Crop-Recommendation-System
+   git clone https://github.com/RottenBanana420/ml-crop-recommendation-system.git
+   cd ml-crop-recommendation-system
    ```
 
-2. **Set up virtual environment**
-   
-   Using pyenv-virtualenv (recommended):
+2. **Set up a virtual environment**
    ```bash
-   pyenv virtualenv 3.13.7 crop-recommendation-env
-   pyenv local crop-recommendation-env
-   ```
-   
-   Or using venv:
-   ```bash
-   python -m venv crop-recommendation-env
-   source crop-recommendation-env/bin/activate  # Windows: crop-recommendation-env\Scripts\activate
+   python -m venv .venv
+   source .venv/bin/activate  # Windows: .venv\Scripts\activate
    ```
 
 3. **Install dependencies**
    ```bash
-   pip install -r requirements.txt
+   pip install -r requirements.txt "matplotlib<3.11"
    ```
+   The model comparison step fails on matplotlib 3.11 or later.
 
-4. **Set up environment variables**
+4. **Train the models** (`models/` is not committed, so this is needed once; it takes a few minutes)
    ```bash
-   cp .env.example .env
-   # Edit .env with your configuration
+   python -m src.features.preprocessing
+   python -m src.models.random_forest_model
+   python -m src.models.xgboost_model
+   python src/models/model_comparison.py   # run by path, not with -m
    ```
+   The last step writes `models/production_model.pkl`, which the web app loads. It may select either model.
 
 5. **Run the application**
    ```bash
-   # Development mode
+   # Development server
    python run.py
-   
-   # Production mode with Gunicorn
-   gunicorn -w 4 -b 0.0.0.0:5001 wsgi:app
-   ```
 
-6. **Access the application**
-   - Web Interface: http://localhost:5001
-   - API Documentation: http://localhost:5001/api/docs
-   
+   # Production mode with Gunicorn
+   FLASK_ENV=production SECRET_KEY=change-me gunicorn -w 4 -b 0.0.0.0:5001 run:app
+   ```
+   Set configuration as environment variables. [.env.example](.env.example) lists them.
+
+6. **Open the application**
+   - Web interface: http://localhost:5001
+   - API description (JSON): http://localhost:5001/api/docs
 
 ## 🚀 Usage Examples
 
 ### Web Interface
 
-1. **Single Prediction**
-   - Navigate to http://localhost:5001
-   - Enter soil and environmental parameters
-   - Click "Get Recommendation"
-   - View recommended crop with confidence score
+1. Open http://localhost:5001/predict/
+2. Enter the soil and environmental values
+3. Submit the form to see the recommended crop, its confidence score and alternatives
 
-2. **Batch Predictions**
-   - Click "Batch Upload" tab
-   - Upload CSV file with required columns
-   - Download results with predictions
+The model performance dashboard is at http://localhost:5001/performance/.
 
 ### API Usage
 
 #### Single Prediction
 ```bash
-curl -X POST http://localhost:5001/api/predict \
+curl -X POST http://localhost:5001/predict/api \
   -H "Content-Type: application/json" \
-  -d '{
-    "N": 90,
-    "P": 42,
-    "K": 43,
-    "temperature": 20.87,
-    "humidity": 82.00,
-    "ph": 6.50,
-    "rainfall": 202.93
-  }'
+  -d '{"N": 90, "P": 42, "K": 43, "temperature": 20.87, "humidity": 82.0, "ph": 6.5, "rainfall": 202.93}'
 ```
 
-Response:
+Response (shortened):
 ```json
 {
-  "prediction": "rice",
-  "confidence": 0.98,
-  "probabilities": {
-    "rice": 0.98,
-    "jute": 0.01,
-    "coconut": 0.01
-  },
-  "timestamp": "2025-11-28T14:02:39Z"
+  "success": true,
+  "result": {
+    "crop": "rice",
+    "confidence": 0.9956,
+    "confidence_percent": 99.56,
+    "alternatives": [{"crop": "jute", "confidence": 0.0027, "confidence_percent": 0.27}],
+    "prediction_time_ms": 1.4
+  }
 }
 ```
 
 #### Batch Prediction
 ```bash
-curl -X POST http://localhost:5001/api/predict/batch \
+curl -X POST http://localhost:5001/predict/batch \
   -H "Content-Type: application/json" \
-  -d '{
-    "samples": [
-      {"N": 90, "P": 42, "K": 43, "temperature": 20.87, "humidity": 82.00, "ph": 6.50, "rainfall": 202.93},
-      {"N": 85, "P": 58, "K": 41, "temperature": 21.77, "humidity": 80.32, "ph": 7.04, "rainfall": 226.66}
-    ]
-  }'
+  -d '{"inputs": [
+    {"N": 90, "P": 42, "K": 43, "temperature": 20.87, "humidity": 82.0, "ph": 6.5, "rainfall": 202.93},
+    {"N": 85, "P": 58, "K": 41, "temperature": 21.77, "humidity": 80.32, "ph": 7.04, "rainfall": 226.66}
+  ]}'
 ```
 
-### Python SDK
+### From Python
+
+Run from the repository root, after training:
 
 ```python
-from src.data.loader import CropDataLoader
-from src.features.preprocessing import CropPreprocessor
+from app import create_app
+from app.services.model_service import get_model_service
 from app.services.prediction_service import PredictionService
 
-# Initialize services
-loader = CropDataLoader()
-preprocessor = CropPreprocessor()
-predictor = PredictionService()
+app = create_app()
+get_model_service().load_models(app.config)
 
-# Load and prepare data
-df = loader.load_data()
-X_train, X_test, y_train, y_test = preprocessor.fit_transform(df)
-
-# Make prediction
-input_data = {
-    'N': 90, 'P': 42, 'K': 43,
-    'temperature': 20.87, 'humidity': 82.00,
-    'ph': 6.50, 'rainfall': 202.93
-}
-
-result = predictor.predict(input_data)
-print(f"Recommended crop: {result['prediction']}")
-print(f"Confidence: {result['confidence']:.2%}")
+sample = {"N": 90, "P": 42, "K": 43, "temperature": 20.87,
+          "humidity": 82.0, "ph": 6.5, "rainfall": 202.93}
+print(PredictionService(app.config).predict(sample)["crop"])
 ```
 
 ## 📊 Dataset Information
@@ -413,27 +382,49 @@ Comprehensive documentation is available in the `docs/` directory:
 
 ## 🧪 Running Tests
 
+Train the models first (step 4 above). Some load tests also need `psutil`, which is not in `requirements.txt`.
+
 ```bash
-# Run all tests
-pytest tests/ -v
+pip install psutil
 
-# Run with coverage report
-pytest tests/ -v --cov=src --cov=app --cov-report=html
+# Run all tests (coverage of src/ is reported by default, see pytest.ini)
+pytest
 
-# Run specific test categories
-pytest tests/test_flask_app.py -v          # Flask API tests
-pytest tests/test_random_forest_model.py -v # Model tests
-pytest tests/test_preprocessing.py -v       # Feature engineering tests
+# Run specific test files
+pytest tests/test_flask_app.py
+pytest tests/test_random_forest_model.py
+pytest tests/test_preprocessing.py
 
-# Run with markers
-pytest -m "not slow" -v                     # Skip slow tests
-pytest -m "integration" -v                  # Integration tests only
+# Run by marker
+pytest -m "not slow"
+pytest -m integration
 ```
+
+Not every test passes today. See [Project layout and status](#project-layout-and-status).
 
 ### Test Coverage
 - **Total Tests**: 336+
 - **Overall Coverage**: 90%+
 - **Critical Path Coverage**: 95%+
+
+## Project layout and status
+
+```
+app/        Flask app: routes, services, templates, static files
+src/        data loading, EDA, feature engineering, model training and comparison
+data/raw/   the dataset CSV
+tests/      pytest suite
+docs/       deployment, design and planning notes
+run.py      entry point
+```
+
+A personal project that runs locally; there is no hosted instance. Checked on 2026-12-30 with a fresh clone on Python 3.13:
+
+- Training, the web pages `/`, `/predict/` and `/performance/`, the health check and both prediction endpoints work.
+- The test suite gave 286 passed, 35 failed and 8 errors, with 36% coverage of `src/`.
+- `/about` returns an error because its template is missing.
+- There is no CSV upload, Docker setup or CI workflow.
+- Dependency versions are not pinned.
 
 ## 🤝 Contributing
 
@@ -467,9 +458,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 📞 Support
 
-For questions, issues, or feature requests:
-- **Issues**: [GitHub Issues](https://github.com/yourusername/ML-Crop-Recommendation-System/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/yourusername/ML-Crop-Recommendation-System/discussions)
+Questions and bug reports: [GitHub Issues](https://github.com/RottenBanana420/ml-crop-recommendation-system/issues).
 
 ---
 
